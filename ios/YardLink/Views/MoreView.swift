@@ -60,6 +60,9 @@ struct MoreView: View {
                     SectionTitle(text: "Employer Connection")
                     EmployerConnectionCard(companyName: user.companyName, connection: connection)
 
+                    SectionTitle(text: "ChatGPT")
+                    ChatGPTCard()
+
                     SectionTitle(text: "Tools")
                     VStack(spacing: 0) {
                         Button {

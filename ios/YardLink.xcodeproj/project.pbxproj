@@ -14,6 +14,7 @@
 		A1B2C3D400000000000001AD /* SiteWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000001AC /* SiteWatch.swift */; };
 		A1B2C3D400000000000001B3 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000001B2 /* Voice.swift */; };
 		A1B2C3D40000000000000076 /* ArrivalWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000075 /* ArrivalWatch.swift */; };
+		A1B2C3D400000000000001D1 /* ChatGPTLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000001D0 /* ChatGPTLink.swift */; };
 		A1B2C3D40000000000000074 /* Siri.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000073 /* Siri.swift */; };
 		A1B2C3D40000000000000078 /* FaceIDLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000077 /* FaceIDLogin.swift */; };
 		A1B2C3D40000000000000019 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000018 /* API.swift */; };
@@ -23,6 +24,7 @@
 		A1B2C3D40000000000000021 /* ConnectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000020 /* ConnectView.swift */; };
 		A1B2C3D400000000000001B1 /* SignUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000001B0 /* SignUpView.swift */; };
 		A1B2C3D400000000000001B5 /* LinkChassisView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000001B4 /* LinkChassisView.swift */; };
+		A1B2C3D400000000000001D3 /* WorkPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000001D2 /* WorkPlanView.swift */; };
 		A1B2C3D40000000000000023 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000022 /* QRScannerView.swift */; };
 		A1B2C3D40000000000000025 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000024 /* SignInView.swift */; };
 		A1B2C3D40000000000000027 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000026 /* HomeView.swift */; };
@@ -145,6 +147,7 @@
 		A1B2C3D400000000000001AC /* SiteWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteWatch.swift; sourceTree = "<group>"; };
 		A1B2C3D400000000000001B2 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000075 /* ArrivalWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrivalWatch.swift; sourceTree = "<group>"; };
+		A1B2C3D400000000000001D0 /* ChatGPTLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTLink.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000077 /* FaceIDLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceIDLogin.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000073 /* Siri.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Siri.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000072 /* YardLink.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = YardLink.entitlements; sourceTree = "<group>"; };
@@ -155,6 +158,7 @@
 		A1B2C3D40000000000000020 /* ConnectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectView.swift; sourceTree = "<group>"; };
 		A1B2C3D400000000000001B0 /* SignUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpView.swift; sourceTree = "<group>"; };
 		A1B2C3D400000000000001B4 /* LinkChassisView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkChassisView.swift; sourceTree = "<group>"; };
+		A1B2C3D400000000000001D2 /* WorkPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkPlanView.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000022 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000024 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000000000026 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -277,6 +281,7 @@
 				A1B2C3D40000000000000016 /* AppModel.swift */,
 				A1B2C3D40000000000000070 /* Push.swift */,
 				A1B2C3D40000000000000075 /* ArrivalWatch.swift */,
+				A1B2C3D400000000000001D0 /* ChatGPTLink.swift */,
 				A1B2C3D400000000000001AC /* SiteWatch.swift */,
 				A1B2C3D400000000000001B2 /* Voice.swift */,
 				A1B2C3D400000000000001C2 /* MaintenanceModels.swift */,
@@ -310,6 +315,7 @@
 				A1B2C3D40000000000000020 /* ConnectView.swift */,
 				A1B2C3D400000000000001B0 /* SignUpView.swift */,
 				A1B2C3D400000000000001B4 /* LinkChassisView.swift */,
+				A1B2C3D400000000000001D2 /* WorkPlanView.swift */,
 				A1B2C3D40000000000000022 /* QRScannerView.swift */,
 				A1B2C3D40000000000000024 /* SignInView.swift */,
 				A1B2C3D40000000000000026 /* HomeView.swift */,
@@ -589,6 +595,7 @@
 				A1B2C3D40000000000000017 /* AppModel.swift in Sources */,
 				A1B2C3D40000000000000071 /* Push.swift in Sources */,
 				A1B2C3D40000000000000076 /* ArrivalWatch.swift in Sources */,
+				A1B2C3D400000000000001D1 /* ChatGPTLink.swift in Sources */,
 				A1B2C3D400000000000001AD /* SiteWatch.swift in Sources */,
 				A1B2C3D400000000000001B3 /* Voice.swift in Sources */,
 				A1B2C3D400000000000000A0 /* SharedStore.swift in Sources */,
@@ -608,6 +615,7 @@
 				A1B2C3D40000000000000021 /* ConnectView.swift in Sources */,
 				A1B2C3D400000000000001B1 /* SignUpView.swift in Sources */,
 				A1B2C3D400000000000001B5 /* LinkChassisView.swift in Sources */,
+				A1B2C3D400000000000001D3 /* WorkPlanView.swift in Sources */,
 				A1B2C3D40000000000000023 /* QRScannerView.swift in Sources */,
 				A1B2C3D40000000000000025 /* SignInView.swift in Sources */,
 				A1B2C3D40000000000000027 /* HomeView.swift in Sources */,
