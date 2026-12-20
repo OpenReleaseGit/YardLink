@@ -477,6 +477,8 @@ struct DriverTask: Decodable, Identifiable, Hashable {
     let editable: Bool?
     let tripId: String?
     var steps: [TaskStep]?
+    /// The driver's own note was formatted by ChatGPT; the pasted original can be restored.
+    let formatted: Bool?
     let card: TaskCard?
 
     var isOpen: Bool { status == "OPEN" || status == "IN_PROGRESS" }

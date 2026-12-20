@@ -44,6 +44,8 @@ export interface DispatchTaskView {
   tripId: string | null
   sortOrder: number
   steps: TaskStep[]
+  /** The driver's own note was formatted by ChatGPT; its pasted original is kept to revert to. */
+  formatted: boolean
   card: DispatchCard
   parsed: Record<string, unknown>
   driverId: string
@@ -77,6 +79,7 @@ function toView(row: DispatchTask, timezone: string, driverName?: string | null)
     tripId: row.tripId,
     sortOrder: row.sortOrder ?? 0,
     steps: stepsOrBlob(parsed, row.rawText),
+    formatted: !assigned && typeof parsed.original === 'string',
     card,
     parsed,
     driverId: row.driverId,
@@ -221,8 +224,11 @@ export async function createManualTask(
   db: Database,
   auth: AuthContext & { driverId: string },
   text: string,
+  /** The work as pasted, when `text` is ChatGPT's formatting of it. */
+  original?: string,
 ): Promise<DispatchTaskView> {
   const blob = text.trim()
+  const pasted = original?.trim()
   if (!blob) {
     throw createError({ statusCode: 422, statusMessage: 'Paste the work first.' })
   }
@@ -254,6 +260,7 @@ export async function createManualTask(
         origin: 'manual',
         containerNumbers: [],
         steps,
+        ...(pasted && pasted !== blob ? { original: pasted } : {}),
       },
       status: 'OPEN',
       sortOrder,
@@ -388,7 +395,7 @@ export async function updateDriverTask(
   db: Database,
   auth: AuthContext & { driverId: string },
   taskId: string,
-  patch: { status?: DispatchTaskStatus, tripId?: string | null, steps?: TaskStep[] },
+  patch: { status?: DispatchTaskStatus, tripId?: string | null, steps?: TaskStep[], revert?: boolean },
 ): Promise<DispatchTaskView> {
   const [row] = await db
     .select()
@@ -434,7 +441,20 @@ export async function updateDriverTask(
   let nextTitle = row.title
   let nextRaw = row.rawText
 
-  if (patch.steps) {
+  if (patch.revert) {
+    // Back to the work exactly as pasted, before ChatGPT formatted it.
+    const kept = row.parsed?.original
+    const original = typeof kept === 'string' ? kept : null
+    if (assigned || !original) {
+      throw createError({ statusCode: 422, statusMessage: 'There is no original to go back to.' })
+    }
+    delete nextParsed.original
+    nextParsed.steps = stepsFromBlob(original)
+    nextRaw = original
+    nextTitle = firstLineTitle(original)
+    if (!patch.status) nextStatus = 'OPEN'
+  }
+  else if (patch.steps) {
     const incoming = normalizeSteps(patch.steps)
     const steps = assigned
       ? applyAssignedStepPatch(stepsOrBlob(row.parsed, row.rawText), incoming)

@@ -11,6 +11,8 @@ const schema = z.object({
     text: z.string().max(2000),
     done: z.boolean(),
   })).max(80).optional(),
+  /** Undo ChatGPT's formatting of the driver's own note. */
+  revert: z.literal(true).optional(),
 })
 
 /** Mark assigned work done, or rewrite a note the driver added themselves. */
@@ -21,7 +23,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Task id is required.' })
   }
   const body = await readValidatedJson(event, schema)
-  if (!body.status && body.tripId === undefined && !body.steps) {
+  if (!body.status && body.tripId === undefined && !body.steps && !body.revert) {
     throw createError({ statusCode: 422, statusMessage: 'Nothing to update.' })
   }
   return { task: await updateDriverTask(useDb(), auth, id, body) }

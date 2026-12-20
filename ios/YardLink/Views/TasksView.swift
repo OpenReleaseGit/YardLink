@@ -7,7 +7,7 @@ struct TasksView: View {
     @State private var tasks: [DriverTask] = []
     @State private var loading = true
     @State private var errorMessage: String?
-    @State private var addingNote = false
+    @State private var addingWork = false
     /// Finished work stays on its day so earlier days can be looked back on;
     /// this hides it when the driver wants only what is left to do.
     @State private var hideFinished = false
@@ -72,12 +72,12 @@ struct TasksView: View {
                         .accessibilityLabel(hideFinished ? "Show finished tasks" : "Hide finished tasks")
 
                         Button {
-                            addingNote = true
+                            addingWork = true
                         } label: {
                             Image(systemName: "plus")
                         }
                         .buttonStyle(IconButtonStyle())
-                        .accessibilityLabel("Add a note")
+                        .accessibilityLabel("Add work instructions")
                     }
 
                     if showingCalendar {
@@ -121,9 +121,9 @@ struct TasksView: View {
             .screenBackground()
             .overlay { if loading && tasks.isEmpty { ProgressView() } }
             .brandScreen()
-            .sheet(isPresented: $addingNote) {
-                AddNoteView { task in
-                    addingNote = false
+            .sheet(isPresented: $addingWork) {
+                AddWorkView { task in
+                    addingWork = false
                     tasks.insert(task, at: 0)
                 }
                 .sheetChrome()
@@ -261,6 +261,18 @@ private struct TaskCardView: View {
                 }
             }
 
+            if task.formatted == true && task.isOpen {
+                Button {
+                    Task { await revert() }
+                } label: {
+                    Label("Formatted by ChatGPT · Revert to Original", systemImage: "arrow.uturn.backward")
+                }
+                .font(.caption.weight(.bold))
+                .foregroundColor(Brand.muted)
+                .frame(minHeight: 32, alignment: .leading)
+                .disabled(saving)
+            }
+
             if canStartPickup {
                 Button("Start Pickup", action: onStartPickup)
                     .buttonStyle(PrimaryButtonStyle())
@@ -317,6 +329,13 @@ private struct TaskCardView: View {
         await save { api in try await api.patch("/api/tasks/\(task.id)", body: StepsBody(steps: next)) }
     }
 
+    private struct RevertBody: Encodable { let revert = true }
+
+    /// Back to the work exactly as it was pasted.
+    private func revert() async {
+        await save { api in try await api.patch("/api/tasks/\(task.id)", body: RevertBody()) }
+    }
+
     private func setStatus(_ status: String) async {
         await save { api in try await api.patch("/api/tasks/\(task.id)", body: StatusBody(status: status)) }
     }
@@ -333,22 +352,33 @@ private struct TaskCardView: View {
     }
 }
 
-/// Paste or type work as a note. It files under today.
-private struct AddNoteView: View {
+/// Paste or type the day's work. It files under today. With ChatGPT
+/// connected, the work is formatted under the dispatch rules before it is
+/// saved; the paste itself is kept so the note can be reverted.
+private struct AddWorkView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var chatGPT = ChatGPTLink.shared
     let onAdded: (DriverTask) -> Void
 
     @State private var text = ""
-    @State private var saving = false
+    @State private var stage: Stage?
     @State private var errorMessage: String?
+    /// Formatting failed: offer to save the work as pasted instead.
+    @State private var formatFailed = false
     @FocusState private var focused: Bool
+
+    private enum Stage { case formatting, saving }
+
+    private var formats: Bool { chatGPT.account?.canUsePlan == true }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 if let errorMessage { ErrorBanner(message: errorMessage) }
-                Text("Files under today. Dispatch cards cannot be rewritten from here.")
+                Text(formats
+                     ? "Files under today. ChatGPT formats it for you; you can revert to what you pasted."
+                     : "Files under today. Dispatch cards cannot be rewritten from here.")
                     .font(.footnote)
                     .foregroundColor(Brand.muted)
                 TextEditor(text: $text)
@@ -358,14 +388,19 @@ private struct AddNoteView: View {
                     .background(Brand.paper)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Brand.line))
-                Button(saving ? "Saving…" : "Add Note") { Task { await add() } }
+                Button(buttonTitle) { Task { await add(formatting: formats) } }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(saving || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(stage != nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if formatFailed {
+                    Button("Add As Pasted") { Task { await add(formatting: false) } }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(stage != nil)
+                }
                 Spacer()
             }
             .padding(16)
             .screenBackground()
-            .navigationTitle("Add a Note")
+            .navigationTitle("Add Work Instructions")
             .navigationBarTitleDisplayMode(.inline)
             .lightBar()
             .toolbar {
@@ -375,14 +410,37 @@ private struct AddNoteView: View {
         }
     }
 
-    private struct NoteBody: Encodable { let text: String }
+    private var buttonTitle: String {
+        switch stage {
+        case .formatting: return "Formatting…"
+        case .saving: return "Saving…"
+        case nil: return "Add Work Instructions"
+        }
+    }
 
-    private func add() async {
+    private struct WorkBody: Encodable {
+        let text: String
+        let original: String?
+    }
+
+    private func add(formatting: Bool) async {
         guard let api = model.api else { return }
-        saving = true
-        defer { saving = false }
+        errorMessage = nil
+        defer { stage = nil }
+        var body = WorkBody(text: text, original: nil)
+        if formatting {
+            stage = .formatting
+            do {
+                body = WorkBody(text: try await WorkFormatter.format(text, api: api), original: text)
+            } catch {
+                formatFailed = true
+                errorMessage = "ChatGPT couldn't format this: \(error.localizedDescription)"
+                return
+            }
+        }
+        stage = .saving
         do {
-            let saved: TaskEnvelope = try await api.post("/api/tasks", body: NoteBody(text: text))
+            let saved: TaskEnvelope = try await api.post("/api/tasks", body: body)
             onAdded(saved.task)
         } catch {
             errorMessage = model.handle(error)
