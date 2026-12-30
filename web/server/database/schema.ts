@@ -854,7 +854,7 @@ export const maintenanceReports = pgTable('maintenance_reports', {
   /** PRE_TRIP | POST_TRIP | EN_ROUTE */
   inspectionType: text('inspection_type').notNull(),
   inspectedAt: utc('inspected_at').notNull(),
-  tractorNumber: text('tractor_number'),
+  truckVin: text('truck_vin'),
   chassisNumber: text('chassis_number'),
   containerNumber: text('container_number'),
   odometer: integer('odometer'),

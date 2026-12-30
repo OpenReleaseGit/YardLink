@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// A new vehicle inspection, in three steps:
+/// A vehicle inspection, in three steps (or the driver's edit of one filed
+/// today, before any repair work on it):
 ///
 /// 1. **Unit**: which tractor, chassis and box, the odometer, and whether this
 ///    is a pre-trip, post-trip or a defect found en route.
@@ -15,6 +16,8 @@ struct MaintenanceInspectionView: View {
     @Environment(\.dismiss) private var dismiss
 
     let defaults: MaintenanceDefaults?
+    /// The report being edited; nil for a new inspection.
+    var editing: MaintenanceDetail? = nil
     let onFiled: (MaintenanceDetail) -> Void
 
     enum Step: Int, CaseIterable {
@@ -35,7 +38,7 @@ struct MaintenanceInspectionView: View {
 
     // Unit
     @State private var kind: InspectionKind = .preTrip
-    @State private var tractor = ""
+    @State private var truckVin = ""
     @State private var chassisNumber = ""
     @State private var container = ""
     @State private var odometer = ""
@@ -91,7 +94,7 @@ struct MaintenanceInspectionView: View {
                 }
             }
             .screenBackground()
-            .navigationTitle("New Inspection")
+            .navigationTitle(editing == nil ? "New Inspection" : "Edit Inspection")
             .navigationBarTitleDisplayMode(.inline)
             .lightBar()
             .toolbar {
@@ -128,8 +131,10 @@ struct MaintenanceInspectionView: View {
                 .sheetChrome()
             }
             .confirmPrompt(
-                "Leave this inspection?",
-                message: "What you've checked and the defects you've written up will be lost.",
+                editing == nil ? "Leave this inspection?" : "Leave without saving?",
+                message: editing == nil
+                    ? "What you've checked and the defects you've written up will be lost."
+                    : "Your changes to this report will be lost.",
                 isPresented: $confirmingLeave,
                 cancelLabel: "Keep Going",
                 actions: [.destructive("Leave") { dismiss() }]
@@ -153,7 +158,12 @@ struct MaintenanceInspectionView: View {
 
                 SectionTitle(text: "Equipment")
                 Card {
-                    unitField("Tractor / truck #", text: $tractor, symbol: "truck.box.fill", placeholder: "418")
+                    unitField("Truck VIN", text: $truckVin, symbol: "truck.box.fill", placeholder: "17 characters")
+                    if !vinIsValid {
+                        Text("Enter the truck's VIN: 6 to 17 letters and numbers.")
+                            .font(.footnote)
+                            .foregroundColor(Brand.danger)
+                    }
                     unitField("Chassis #", text: $chassisNumber, symbol: "rectangle.split.3x1.fill", placeholder: "TRAC 123456")
                     unitField("Container # (if loaded)", text: $container, symbol: "shippingbox.fill", placeholder: "MSCU 123456 7")
                     unitField("Odometer", text: $odometer, symbol: "gauge.with.dots.needle.33percent", placeholder: defaults?.lastOdometer.map { "Last: \($0)" } ?? "Miles", numeric: true)
@@ -453,7 +463,7 @@ struct MaintenanceInspectionView: View {
                         if submitting {
                             HStack(spacing: 8) { ProgressView().tint(.white); Text(uploader.isBusy ? "Sending photos…" : "Filing…") }
                         } else {
-                            Text(defects.isEmpty ? "File Inspection" : "File and Open Ticket")
+                            Text(editing != nil ? "Save Changes" : defects.isEmpty ? "File Inspection" : "File and Open Ticket")
                         }
                     }
                     .buttonStyle(PrimaryButtonStyle())
@@ -464,17 +474,72 @@ struct MaintenanceInspectionView: View {
     }
 
     private var unitIsReady: Bool {
-        ![tractor, chassisNumber, container].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        vinIsValid && ![normalizedVin, chassisNumber, container].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
+
+    /// The VIN the way the server reads it: letters and digits only.
+    private var normalizedVin: String { truckVin.uppercased().filter { $0.isLetter || $0.isNumber } }
+
+    private var vinIsValid: Bool { normalizedVin.isEmpty || (6...17).contains(normalizedVin.count) }
 
     // MARK: Actions
 
     private func start() async {
-        if tractor.isEmpty, let value = defaults?.tractorNumber { tractor = value }
+        if let editing {
+            await load(editing)
+            await loadCatalog()
+            return
+        }
+        if truckVin.isEmpty, let value = defaults?.truckVin { truckVin = value }
         if chassisNumber.isEmpty, let value = defaults?.chassisNumber { chassisNumber = value }
         if container.isEmpty, let value = defaults?.containerNumber { container = value }
         if signature.isEmpty { signature = defaults?.signatureName ?? "" }
         await loadCatalog()
+    }
+
+    /// Fills the form from the report being edited, its photos included.
+    private func load(_ detail: MaintenanceDetail) async {
+        guard reportId != detail.report.id else { return }
+        let r = detail.report
+        reportId = r.id
+        kind = InspectionKind(rawValue: r.inspectionType) ?? .preTrip
+        truckVin = r.truckVin ?? ""
+        chassisNumber = r.chassisNumber ?? ""
+        container = r.containerNumber ?? ""
+        odometer = r.odometer.map(String.init) ?? ""
+        location = r.locationText ?? ""
+        checkedZones = Set(r.zonesChecked)
+        safeToOperate = r.safeToOperate
+        signature = r.signatureName
+        notes = r.notes ?? ""
+        reportPhotos = await photos(detail.reportPhotoIds)
+        var loaded: [DraftDefect] = []
+        for d in detail.defects {
+            loaded.append(DraftDefect(
+                zoneId: d.zoneId,
+                itemId: d.itemId,
+                itemLabel: d.itemLabel,
+                zoneLabel: d.zoneLabel,
+                position: d.position,
+                defect: d.defect,
+                severity: d.severity,
+                notes: d.notes ?? "",
+                photos: await photos(d.reportedPhotoIds)
+            ))
+        }
+        defects = loaded
+    }
+
+    /// Photos already on the server, shown again and kept as they are.
+    private func photos(_ ids: [String]) async -> [DraftPhoto] {
+        var out: [DraftPhoto] = []
+        for id in ids {
+            let data = try? await model.api?.data(MaintenanceAPI.photoPath(id))
+            let photo = DraftPhoto(image: data.flatMap { UIImage(data: $0) } ?? UIImage(systemName: "photo") ?? UIImage())
+            uploader.adopt(photo, serverId: id)
+            out.append(photo)
+        }
+        return out
     }
 
     private func loadCatalog() async {
@@ -527,8 +592,8 @@ struct MaintenanceInspectionView: View {
         let body = NewMaintenanceReportBody(
             id: reportId,
             inspectionType: kind.rawValue,
-            inspectedAt: ISO8601DateFormatter().string(from: Date()),
-            tractorNumber: tractor.trimmingCharacters(in: .whitespaces),
+            inspectedAt: ISO8601DateFormatter().string(from: editing?.report.inspectedAt ?? Date()),
+            truckVin: normalizedVin,
             chassisNumber: chassisNumber.trimmingCharacters(in: .whitespaces),
             containerNumber: container.trimmingCharacters(in: .whitespaces),
             odometer: Int(odometer.filter(\.isNumber)),
@@ -544,7 +609,9 @@ struct MaintenanceInspectionView: View {
         )
 
         do {
-            let detail: MaintenanceDetail = try await api.post("/api/maintenance/reports", body: body, patient: true)
+            let detail: MaintenanceDetail = editing == nil
+                ? try await api.post("/api/maintenance/reports", body: body, patient: true)
+                : try await api.patch("/api/maintenance/reports/\(reportId)", body: body)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onFiled(detail)
             dismiss()

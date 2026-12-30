@@ -323,6 +323,13 @@
       "when": 1797686400000,
       "tag": "0045_parking_violation_document",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797772800000,
+      "tag": "0046_maintenance_truck_vin",
+      "breakpoints": true
     }
   ]
 }

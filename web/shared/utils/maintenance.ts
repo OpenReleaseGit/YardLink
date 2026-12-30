@@ -996,7 +996,7 @@ export interface MaintenanceTextReport {
   inspectedAt: string
   companyName: string | null
   driverName: string
-  tractorNumber: string | null
+  truckVin: string | null
   chassisNumber: string | null
   containerNumber: string | null
   odometer: number | null
@@ -1048,7 +1048,7 @@ export function formatMaintenanceText(report: MaintenanceTextReport, timeZone: s
   lines.push(`Driver: ${report.driverName}`)
 
   const units = [
-    report.tractorNumber ? `Tractor ${report.tractorNumber}` : null,
+    report.truckVin ? `VIN ${report.truckVin}` : null,
     report.chassisNumber ? `Chassis ${report.chassisNumber}` : null,
     report.containerNumber ? `Container ${report.containerNumber}` : null,
   ].filter(Boolean)

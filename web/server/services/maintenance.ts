@@ -1,4 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { calendarDateInZone } from '#shared/utils/sms-task'
+import { normalizeVin } from '#shared/utils/time-card'
 import {
   availableDefectActions,
   DEFECT_ACTION_LABELS,
@@ -30,6 +32,7 @@ import {
   maintenancePhotos,
   maintenanceReports,
   maintenanceUpdates,
+  trucks,
 } from '../database/schema'
 import type { Database, DbExecutor } from '../utils/db'
 import type { AuthContext } from '../utils/session'
@@ -168,7 +171,7 @@ export interface NewMaintenanceReport {
   id?: string
   inspectionType: InspectionType
   inspectedAt: Date
-  tractorNumber: string | null
+  truckVin: string | null
   chassisNumber: string | null
   containerNumber: string | null
   odometer: number | null
@@ -181,6 +184,72 @@ export interface NewMaintenanceReport {
   notes: string | null
   reportPhotoIds: string[]
   defects: NewMaintenanceDefect[]
+}
+
+/**
+ * The report's defects checked against the catalog, before anything is
+ * written, and every area they sit in counted as inspected.
+ */
+function checkedDefects(input: NewMaintenanceReport) {
+  const defects = input.defects.map((d, index) => {
+    const found = findInspectionItem(d.itemId)
+    if (!found) {
+      throw createError({ statusCode: 422, statusMessage: `Defect ${index + 1} names a part this server does not know. Update the app.` })
+    }
+    if (!positionAllowed(found.item, d.position)) {
+      throw createError({ statusCode: 422, statusMessage: `Defect ${index + 1}: "${d.position}" is not a position on ${found.item.label}.` })
+    }
+    return { ...d, zone: found.zone, item: found.item, number: index + 1 }
+  })
+
+  if (input.safeToOperate && defects.some(d => d.severity === 'OOS')) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: 'An out-of-service defect is on this report, so it cannot be certified safe to operate.',
+    })
+  }
+
+  const zonesChecked = [...new Set(input.zonesChecked.filter(id => findInspectionZone(id)))]
+  for (const d of defects) if (!zonesChecked.includes(d.zone.id)) zonesChecked.push(d.zone.id)
+  return { defects, zonesChecked }
+}
+
+/** Writes a report's defects, each with the photos taken of it. */
+async function insertDefects(
+  tx: DbExecutor,
+  auth: AuthContext,
+  reportId: string,
+  reportedUpdateId: string,
+  defects: ReturnType<typeof checkedDefects>['defects'],
+  now: Date,
+) {
+  for (const d of defects) {
+    const [defect] = await tx
+      .insert(maintenanceDefects)
+      .values({
+        companyId: auth.companyId,
+        reportId,
+        number: d.number,
+        unit: d.zone.unit,
+        zoneId: d.zone.id,
+        itemId: d.item.id,
+        zoneLabel: d.zone.label,
+        itemLabel: d.item.label,
+        position: d.position,
+        defect: d.defect,
+        severity: d.severity,
+        notes: d.notes,
+        status: 'OPEN',
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: maintenanceDefects.id })
+    await attachPhotos(tx, auth, d.photoIds, { reportId, defectId: defect!.id, updateId: reportedUpdateId })
+  }
+}
+
+function reportedNote(count: number): string {
+  return count ? `${count} ${count === 1 ? 'defect' : 'defects'} reported` : 'No defects found'
 }
 
 export async function createMaintenanceReport(
@@ -202,27 +271,7 @@ export async function createMaintenanceReport(
     }
   }
 
-  // Check every defect against the catalog before anything is written.
-  const defects = input.defects.map((d, index) => {
-    const found = findInspectionItem(d.itemId)
-    if (!found) {
-      throw createError({ statusCode: 422, statusMessage: `Defect ${index + 1} names a part this server does not know. Update the app.` })
-    }
-    if (!positionAllowed(found.item, d.position)) {
-      throw createError({ statusCode: 422, statusMessage: `Defect ${index + 1}: "${d.position}" is not a position on ${found.item.label}.` })
-    }
-    return { ...d, zone: found.zone, item: found.item, number: index + 1 }
-  })
-
-  if (input.safeToOperate && defects.some(d => d.severity === 'OOS')) {
-    throw createError({
-      statusCode: 422,
-      statusMessage: 'An out-of-service defect is on this report, so it cannot be certified safe to operate.',
-    })
-  }
-
-  const zonesChecked = [...new Set(input.zonesChecked.filter(id => findInspectionZone(id)))]
-  for (const d of defects) if (!zonesChecked.includes(d.zone.id)) zonesChecked.push(d.zone.id)
+  const { defects, zonesChecked } = checkedDefects(input)
 
   const status: TicketStatus = defects.length ? 'OPEN' : 'NO_DEFECTS'
   const now = new Date()
@@ -247,7 +296,7 @@ export async function createMaintenanceReport(
         driverName: auth.fullName,
         inspectionType: input.inspectionType,
         inspectedAt: input.inspectedAt,
-        tractorNumber: input.tractorNumber,
+        truckVin: input.truckVin,
         chassisNumber: input.chassisNumber,
         containerNumber: input.containerNumber,
         odometer: input.odometer,
@@ -272,7 +321,7 @@ export async function createMaintenanceReport(
         defectId: null,
         action: 'REPORTED',
         toStatus: status,
-        note: defects.length ? `${defects.length} ${defects.length === 1 ? 'defect' : 'defects'} reported` : 'No defects found',
+        note: reportedNote(defects.length),
         actorUserId: auth.userId,
         actorName: auth.fullName,
         actorRole: auth.role,
@@ -282,29 +331,7 @@ export async function createMaintenanceReport(
 
     await attachPhotos(tx, auth, input.reportPhotoIds, { reportId: report!.id, defectId: null, updateId: reported!.id })
 
-    for (const d of defects) {
-      const [defect] = await tx
-        .insert(maintenanceDefects)
-        .values({
-          companyId: auth.companyId,
-          reportId: report!.id,
-          number: d.number,
-          unit: d.zone.unit,
-          zoneId: d.zone.id,
-          itemId: d.item.id,
-          zoneLabel: d.zone.label,
-          itemLabel: d.item.label,
-          position: d.position,
-          defect: d.defect,
-          severity: d.severity,
-          notes: d.notes,
-          status: 'OPEN',
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: maintenanceDefects.id })
-      await attachPhotos(tx, auth, d.photoIds, { reportId: report!.id, defectId: defect!.id, updateId: reported!.id })
-    }
+    await insertDefects(tx, auth, report!.id, reported!.id, defects, now)
 
     return report!.id
   })
@@ -314,10 +341,135 @@ export async function createMaintenanceReport(
   return detail
 }
 
-/** Defaults for a new inspection: the last tractor this driver used and the trip's equipment. */
+/**
+ * Whether the driver may still edit a report: their own, inspected on the
+ * company's today, and nothing done on any defect since it was reported.
+ */
+function canEditReport(
+  r: { inspectedAt: Date },
+  updates: ReadonlyArray<{ action: string }>,
+  timeZone: string,
+  now = new Date(),
+): boolean {
+  return calendarDateInZone(r.inspectedAt, timeZone) === calendarDateInZone(now, timeZone)
+    && updates.every(u => u.action === 'REPORTED')
+}
+
+/**
+ * The driver's edit of their own report, the same day: every field and
+ * defect is replaced with what they sent and the report is signed again.
+ * It keeps its number, the time it was inspected and the photos still on
+ * it; photos taken off are deleted.
+ */
+export async function updateMaintenanceReport(
+  db: Database,
+  auth: AuthContext & { driverId: string },
+  reportId: string,
+  input: NewMaintenanceReport,
+): Promise<MaintenanceDetail> {
+  const [r] = await db
+    .select()
+    .from(maintenanceReports)
+    .where(and(
+      eq(maintenanceReports.id, reportId),
+      eq(maintenanceReports.companyId, auth.companyId),
+      eq(maintenanceReports.driverId, auth.driverId),
+      isNull(maintenanceReports.deletedAt),
+    ))
+    .limit(1)
+  if (!r) throw createError({ statusCode: 404, statusMessage: 'Report not found.' })
+
+  const [updates, timeZone] = await Promise.all([
+    db.select({ id: maintenanceUpdates.id, action: maintenanceUpdates.action })
+      .from(maintenanceUpdates)
+      .where(eq(maintenanceUpdates.reportId, r.id)),
+    companyTimezone(db, auth.companyId),
+  ])
+  if (!canEditReport(r, updates, timeZone)) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'This report can only be edited on the day it was filed, before any repair work is logged on it.',
+    })
+  }
+
+  const { defects, zonesChecked } = checkedDefects(input)
+  const status: TicketStatus = defects.length ? 'OPEN' : 'NO_DEFECTS'
+  const now = new Date()
+  const reported = updates.find(u => u.action === 'REPORTED')
+  const keep = new Set([...input.reportPhotoIds, ...input.defects.flatMap(d => d.photoIds)])
+
+  const dropped = await db.transaction(async (tx) => {
+    // Every photo comes off the report, so the ones still wanted can be put back where they now belong.
+    const photos = await tx
+      .update(maintenancePhotos)
+      .set({ reportId: null, defectId: null, updateId: null })
+      .where(eq(maintenancePhotos.reportId, r.id))
+      .returning({ id: maintenancePhotos.id, storageKey: maintenancePhotos.storageKey })
+    await tx.delete(maintenanceDefects).where(eq(maintenanceDefects.reportId, r.id))
+
+    await tx
+      .update(maintenanceReports)
+      .set({
+        inspectionType: input.inspectionType,
+        truckVin: input.truckVin,
+        chassisNumber: input.chassisNumber,
+        containerNumber: input.containerNumber,
+        odometer: input.odometer,
+        locationText: input.locationText,
+        zonesChecked,
+        safeToOperate: input.safeToOperate,
+        signatureName: input.signatureName,
+        certifiedAt: now,
+        notes: input.notes,
+        status,
+        closedAt: status === 'NO_DEFECTS' ? now : null,
+        updatedAt: now,
+      })
+      .where(eq(maintenanceReports.id, r.id))
+
+    let reportedId = reported?.id
+    if (reportedId) {
+      await tx
+        .update(maintenanceUpdates)
+        .set({ toStatus: status, note: `${reportedNote(defects.length)} (edited)` })
+        .where(eq(maintenanceUpdates.id, reportedId))
+    }
+    else {
+      const [row] = await tx
+        .insert(maintenanceUpdates)
+        .values({
+          companyId: auth.companyId,
+          reportId: r.id,
+          defectId: null,
+          action: 'REPORTED',
+          toStatus: status,
+          note: reportedNote(defects.length),
+          actorUserId: auth.userId,
+          actorName: auth.fullName,
+          actorRole: auth.role,
+          createdAt: now,
+        })
+        .returning({ id: maintenanceUpdates.id })
+      reportedId = row!.id
+    }
+
+    await attachPhotos(tx, auth, input.reportPhotoIds, { reportId: r.id, defectId: null, updateId: reportedId })
+    await insertDefects(tx, auth, r.id, reportedId, defects, now)
+
+    const gone = photos.filter(p => !keep.has(p.id))
+    if (gone.length) await tx.delete(maintenancePhotos).where(inArray(maintenancePhotos.id, gone.map(p => p.id)))
+    return gone
+  })
+
+  const storage = useObjectStorage()
+  await Promise.all(dropped.map(p => storage.delete(p.storageKey).catch(error => console.warn('[maintenance] photo delete failed', error))))
+  return (await loadMaintenanceDetail(db, maintenanceScope(auth), r.id))!
+}
+
+/** Defaults for a new inspection: the driver's truck VIN, their last odometer and the trip's equipment. */
 export async function newReportDefaults(db: Database, auth: AuthContext & { driverId: string }) {
   const [last] = await db
-    .select({ tractorNumber: maintenanceReports.tractorNumber, odometer: maintenanceReports.odometer })
+    .select({ truckVin: maintenanceReports.truckVin, odometer: maintenanceReports.odometer })
     .from(maintenanceReports)
     .where(and(eq(maintenanceReports.driverId, auth.driverId), isNull(maintenanceReports.deletedAt)))
     .orderBy(desc(maintenanceReports.createdAt))
@@ -335,8 +487,18 @@ export async function newReportDefaults(db: Database, auth: AuthContext & { driv
     containerNumber = row?.number ?? null
   }
 
+  // The truck set in the driver's account, else the last report's (older reports held a unit number, not a VIN).
+  const [account] = await db
+    .select({ vin: trucks.vin })
+    .from(drivers)
+    .innerJoin(trucks, eq(trucks.id, drivers.preferredTruckId))
+    .where(and(eq(drivers.id, auth.driverId), eq(drivers.companyId, auth.companyId)))
+    .limit(1)
+  const lastVin = normalizeVin(last?.truckVin)
+  const truckVin = normalizeVin(account?.vin) || (lastVin.length >= 6 ? lastVin : null)
+
   return {
-    tractorNumber: last?.tractorNumber ?? null,
+    truckVin,
     lastOdometer: last?.odometer ?? null,
     chassisNumber,
     containerNumber,
@@ -355,7 +517,7 @@ export interface MaintenanceSummary {
   inspectionTypeLabel: string
   inspectedAt: string
   driverName: string
-  tractorNumber: string | null
+  truckVin: string | null
   chassisNumber: string | null
   containerNumber: string | null
   status: TicketStatus
@@ -424,7 +586,7 @@ function summarize(
     inspectionTypeLabel: INSPECTION_TYPE_LABELS[r.inspectionType as InspectionType] ?? r.inspectionType,
     inspectedAt: r.inspectedAt.toISOString(),
     driverName: r.driverName,
-    tractorNumber: r.tractorNumber,
+    truckVin: r.truckVin,
     chassisNumber: r.chassisNumber,
     containerNumber: r.containerNumber,
     status,
@@ -495,6 +657,8 @@ export interface MaintenanceDetail {
     notes: string | null
     closedAt: string | null
     createdAt: string
+    /** The driver may still edit it (`updateMaintenanceReport`). */
+    editable: boolean
   }
   defects: MaintenanceDefectView[]
   updates: MaintenanceUpdateView[]
@@ -586,6 +750,7 @@ export async function loadMaintenanceDetail(db: DbExecutor, scope: MaintenanceSc
     notes: r.notes,
     closedAt: r.closedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
+    editable: scope.driverId != null && canEditReport(r, updates, timeZone),
   }
 
   const smsText = formatMaintenanceText({
@@ -594,7 +759,7 @@ export async function loadMaintenanceDetail(db: DbExecutor, scope: MaintenanceSc
     inspectedAt: report.inspectedAt,
     companyName,
     driverName: report.driverName,
-    tractorNumber: report.tractorNumber,
+    truckVin: report.truckVin,
     chassisNumber: report.chassisNumber,
     containerNumber: report.containerNumber,
     odometer: report.odometer,
@@ -793,7 +958,7 @@ async function driverUserIdFor(db: DbExecutor, reportId: string): Promise<string
 /** A new ticket with defects: posted by the driver to dispatch, with a push. */
 async function tellDispatch(db: Database, auth: AuthContext, detail: MaintenanceDetail) {
   const r = detail.report
-  const units = [r.tractorNumber && `Tractor ${r.tractorNumber}`, r.chassisNumber && `Chassis ${r.chassisNumber}`].filter(Boolean).join(' · ')
+  const units = [r.truckVin && `VIN ${r.truckVin}`, r.chassisNumber && `Chassis ${r.chassisNumber}`].filter(Boolean).join(' · ')
   const lines = [
     `🔧 Maintenance ticket ${r.number}: ${r.defectCount} ${r.defectCount === 1 ? 'defect' : 'defects'}${r.oosCount ? `, ${r.oosCount} out of service ⛔` : ''}`,
     units,

@@ -179,7 +179,7 @@ struct MaintenanceSummary: Decodable, Identifiable, Hashable {
     let inspectionTypeLabel: String
     let inspectedAt: Date
     let driverName: String
-    let tractorNumber: String?
+    let truckVin: String?
     let chassisNumber: String?
     let containerNumber: String?
     let status: String
@@ -198,7 +198,7 @@ struct MaintenanceSummary: Decodable, Identifiable, Hashable {
 
     var unitsLine: String {
         let parts = [
-            tractorNumber.map { "Tractor \($0)" },
+            truckVin.map { "VIN \($0)" },
             chassisNumber.map { "Chassis \($0)" },
             containerNumber.map { "Box \($0)" },
         ].compactMap { $0 }
@@ -207,7 +207,7 @@ struct MaintenanceSummary: Decodable, Identifiable, Hashable {
 }
 
 struct MaintenanceDefaults: Decodable {
-    let tractorNumber: String?
+    let truckVin: String?
     let lastOdometer: Int?
     let chassisNumber: String?
     let containerNumber: String?
@@ -236,10 +236,11 @@ struct MaintenanceDetail: Decodable {
     struct Report: Decodable {
         let id: String
         let number: String
+        let inspectionType: String
         let inspectionTypeLabel: String
         let inspectedAt: Date
         let driverName: String
-        let tractorNumber: String?
+        let truckVin: String?
         let chassisNumber: String?
         let containerNumber: String?
         let status: String
@@ -257,6 +258,8 @@ struct MaintenanceDetail: Decodable {
         let certifiedAt: Date
         let notes: String?
         let closedAt: Date?
+        /// The driver can still edit it: their own, filed today, no repair work logged yet.
+        let editable: Bool?
 
         var state: TicketState { TicketState(rawValue: status) ?? .open }
     }
@@ -390,6 +393,12 @@ final class PhotoUploader: ObservableObject {
         }
     }
 
+    /// A photo already on the server (editing a report): nothing to upload.
+    func adopt(_ photo: DraftPhoto, serverId: String) {
+        images[photo.id] = photo.image
+        states[photo.id] = .done(serverId)
+    }
+
     func forget(_ photo: DraftPhoto) {
         states[photo.id] = nil
         images[photo.id] = nil
@@ -419,7 +428,7 @@ struct NewMaintenanceReportBody: Encodable {
     let id: String
     let inspectionType: String
     let inspectedAt: String
-    let tractorNumber: String
+    let truckVin: String
     let chassisNumber: String
     let containerNumber: String
     let odometer: Int?

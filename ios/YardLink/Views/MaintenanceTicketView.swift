@@ -17,6 +17,7 @@ struct MaintenanceTicketView: View {
     @State private var acting: ActionTarget?
     @State private var zoneFilter: String?
     @State private var showingAllHistory = false
+    @State private var editingReport = false
 
     @State private var pdf: URL?
     @State private var openingPdf = false
@@ -52,6 +53,9 @@ struct MaintenanceTicketView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    if detail?.report.editable == true {
+                        Button { editingReport = true } label: { Label("Edit Report", systemImage: "pencil") }
+                    }
                     Button { acting = ActionTarget(defect: nil, action: "NOTE", label: "Note") } label: { Label("Add a Note or Photo", systemImage: "square.and.pencil") }
                     if let detail {
                         Button { UIPasteboard.general.string = detail.smsText } label: { Label("Copy as Text", systemImage: "doc.on.doc") }
@@ -70,6 +74,15 @@ struct MaintenanceTicketView: View {
         .sheet(item: $acting) { target in
             if let detail {
                 DefectUpdateSheet(reportId: detail.report.id, target: target) { updated in
+                    self.detail = updated
+                    onChanged()
+                }
+                .sheetChrome()
+            }
+        }
+        .sheet(isPresented: $editingReport) {
+            if let detail {
+                MaintenanceInspectionView(defaults: nil, editing: detail) { updated in
                     self.detail = updated
                     onChanged()
                 }
@@ -115,7 +128,7 @@ struct MaintenanceTicketView: View {
                 .clipShape(Capsule())
             }
             HStack(spacing: 8) {
-                if let t = r.tractorNumber { unitChip("truck.box.fill", "Truck \(t)") }
+                if let t = r.truckVin { unitChip("truck.box.fill", "VIN \(t)") }
                 if let c = r.chassisNumber { unitChip("rectangle.split.3x1.fill", c) }
                 if let b = r.containerNumber { unitChip("shippingbox.fill", b) }
             }
@@ -157,6 +170,9 @@ struct MaintenanceTicketView: View {
 
             // Quick actions.
             HStack(spacing: 10) {
+                if r.editable == true {
+                    quickAction("Edit", "pencil") { editingReport = true }
+                }
                 quickAction(openingPdf ? "Opening…" : "PDF", "doc.richtext.fill") { Task { await openPdf() } }
                 if MessageComposer.isAvailable {
                     quickAction(preparingText ? "Preparing…" : "Text", "message.fill") { Task { await openText() } }

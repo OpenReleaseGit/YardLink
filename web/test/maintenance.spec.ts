@@ -111,7 +111,7 @@ describe('text export', () => {
       inspectedAt: '2026-12-05T13:07:00.000Z',
       companyName: 'Acme Drayage',
       driverName: 'Sam Rivera',
-      tractorNumber: '418',
+      truckVin: '1FUJGLDR7CLBP8834',
       chassisNumber: 'TRAC 123456',
       containerNumber: null,
       odometer: 412345,
@@ -138,7 +138,7 @@ describe('text export', () => {
 
     expect(text).toContain('Maintenance Ticket MR-00012')
     expect(text).toContain('Pre-trip inspection · Dec 5, 2026, 8:07 AM EST')
-    expect(text).toContain('Tractor 418 · Chassis TRAC 123456')
+    expect(text).toContain('VIN 1FUJGLDR7CLBP8834 · Chassis TRAC 123456')
     expect(text).toContain('Odometer: 412,345 mi')
     expect(text).toContain('⛔ Steer Axle & Steering: Steer tires · Left steer')
     expect(text).toContain('(1 out of service)')
