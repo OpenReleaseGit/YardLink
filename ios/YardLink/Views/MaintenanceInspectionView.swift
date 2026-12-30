@@ -17,7 +17,7 @@ struct MaintenanceInspectionView: View {
 
     let defaults: MaintenanceDefaults?
     /// The report being edited; nil for a new inspection.
-    var editing: MaintenanceDetail? = nil
+    var existing: MaintenanceDetail? = nil
     let onFiled: (MaintenanceDetail) -> Void
 
     enum Step: Int, CaseIterable {
@@ -94,7 +94,7 @@ struct MaintenanceInspectionView: View {
                 }
             }
             .screenBackground()
-            .navigationTitle(editing == nil ? "New Inspection" : "Edit Inspection")
+            .navigationTitle(existing == nil ? "New Inspection" : "Edit Inspection")
             .navigationBarTitleDisplayMode(.inline)
             .lightBar()
             .toolbar {
@@ -131,8 +131,8 @@ struct MaintenanceInspectionView: View {
                 .sheetChrome()
             }
             .confirmPrompt(
-                editing == nil ? "Leave this inspection?" : "Leave without saving?",
-                message: editing == nil
+                existing == nil ? "Leave this inspection?" : "Leave without saving?",
+                message: existing == nil
                     ? "What you've checked and the defects you've written up will be lost."
                     : "Your changes to this report will be lost.",
                 isPresented: $confirmingLeave,
@@ -463,7 +463,7 @@ struct MaintenanceInspectionView: View {
                         if submitting {
                             HStack(spacing: 8) { ProgressView().tint(.white); Text(uploader.isBusy ? "Sending photos…" : "Filing…") }
                         } else {
-                            Text(editing != nil ? "Save Changes" : defects.isEmpty ? "File Inspection" : "File and Open Ticket")
+                            Text(existing != nil ? "Save Changes" : defects.isEmpty ? "File Inspection" : "File and Open Ticket")
                         }
                     }
                     .buttonStyle(PrimaryButtonStyle())
@@ -485,8 +485,8 @@ struct MaintenanceInspectionView: View {
     // MARK: Actions
 
     private func start() async {
-        if let editing {
-            await load(editing)
+        if let existing {
+            await load(existing)
             await loadCatalog()
             return
         }
@@ -592,7 +592,7 @@ struct MaintenanceInspectionView: View {
         let body = NewMaintenanceReportBody(
             id: reportId,
             inspectionType: kind.rawValue,
-            inspectedAt: ISO8601DateFormatter().string(from: editing?.report.inspectedAt ?? Date()),
+            inspectedAt: ISO8601DateFormatter().string(from: existing?.report.inspectedAt ?? Date()),
             truckVin: normalizedVin,
             chassisNumber: chassisNumber.trimmingCharacters(in: .whitespaces),
             containerNumber: container.trimmingCharacters(in: .whitespaces),
@@ -610,7 +610,7 @@ struct MaintenanceInspectionView: View {
 
         do {
             let detail: MaintenanceDetail
-            if editing == nil {
+            if existing == nil {
                 detail = try await api.post("/api/maintenance/reports", body: body, patient: true)
             } else {
                 detail = try await api.patch("/api/maintenance/reports/\(reportId)", body: body)

@@ -82,7 +82,7 @@ struct MaintenanceTicketView: View {
         }
         .sheet(isPresented: $editingReport) {
             if let detail {
-                MaintenanceInspectionView(defaults: nil, editing: detail) { updated in
+                MaintenanceInspectionView(defaults: nil, existing: detail) { updated in
                     self.detail = updated
                     onChanged()
                 }
