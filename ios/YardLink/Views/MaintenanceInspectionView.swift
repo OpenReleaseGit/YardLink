@@ -609,9 +609,12 @@ struct MaintenanceInspectionView: View {
         )
 
         do {
-            let detail: MaintenanceDetail = editing == nil
-                ? try await api.post("/api/maintenance/reports", body: body, patient: true)
-                : try await api.patch("/api/maintenance/reports/\(reportId)", body: body)
+            let detail: MaintenanceDetail
+            if editing == nil {
+                detail = try await api.post("/api/maintenance/reports", body: body, patient: true)
+            } else {
+                detail = try await api.patch("/api/maintenance/reports/\(reportId)", body: body)
+            }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onFiled(detail)
             dismiss()
